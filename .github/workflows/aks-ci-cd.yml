@@ -1,0 +1,53 @@
+name: aks-ci-cd
+on:
+  push:
+    branches: [main]
+    paths: ["devops/aks-github-actions/**"]
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+env:
+  IMAGE: ${{ vars.ACR_NAME }}.azurecr.io/portfolio-sample:${{ github.sha }}
+jobs:
+  build-scan-deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: devops/aks-github-actions
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t "$IMAGE" app
+      - name: Scan image (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - name: Generate SBOM (Syft)
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.IMAGE }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: devops/aks-github-actions/sbom.spdx.json
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Push to ACR
+        run: |
+          az acr login --name "${{ vars.ACR_NAME }}"
+          docker push "$IMAGE"
+      - name: Deploy to AKS
+        run: |
+          az aks get-credentials -g "${{ vars.AKS_RESOURCE_GROUP }}" -n "${{ vars.AKS_CLUSTER }}" --overwrite-existing
+          sed "s#__IMAGE__#$IMAGE#" k8s/deployment.yaml | kubectl apply -f -
+          kubectl apply -f k8s/service.yaml
+          kubectl rollout status deployment/portfolio-sample --timeout=180s
