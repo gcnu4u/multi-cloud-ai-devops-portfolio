@@ -1,0 +1,5 @@
+prefix         = "portfolio-dev"
+location       = "eastus2"
+vnet_cidr      = "10.40.0.0/16"
+aks_node_count = 2
+aks_vm_size    = "Standard_D4s_v5"

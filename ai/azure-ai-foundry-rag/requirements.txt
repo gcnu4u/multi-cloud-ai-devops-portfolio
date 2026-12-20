@@ -1,0 +1,6 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+openai==1.58.1
+azure-search-documents==11.6.0
+azure-identity==1.19.0
+pydantic==2.10.4
