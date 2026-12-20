@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sample-api
+  annotations: {iam.gke.io/gcp-service-account: gke-app@PROJECT.iam.gserviceaccount.com}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sample-api}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: sample-api}}
+  template:
+    metadata: {labels: {app: sample-api}}
+    spec:
+      serviceAccountName: sample-api
+      containers:
+        - name: api
+          image: us-central1-docker.pkg.dev/PROJECT/apps/sample-api:latest
+          ports: [{containerPort: 8000}]
+          readinessProbe: {httpGet: {path: /health, port: 8000}}
+          securityContext: {runAsNonRoot: true, allowPrivilegeEscalation: false}
