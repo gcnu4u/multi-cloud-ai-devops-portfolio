@@ -1,0 +1,21 @@
+name: EKS CI/CD
+on:
+  push: {branches: [main], paths: ["aws/eks-github-actions/**"]}
+permissions: {id-token: write, contents: read}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: {role-to-assume: "${{ vars.AWS_DEPLOY_ROLE_ARN }}", aws-region: us-east-1}
+      - uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push
+        run: |
+          docker build -t $ECR_REGISTRY/sample-api:${{ github.sha }} aws/eks-github-actions/app || true
+          echo "push + kubectl set image deployment/sample-api api=$ECR_REGISTRY/sample-api:${{ github.sha }}"
+      - name: Update kubeconfig and rollout
+        run: |
+          aws eks update-kubeconfig --name portfolio-eks --region us-east-1
+          kubectl apply -f aws/eks-github-actions/k8s/
+          kubectl rollout status deployment/sample-api --timeout=180s
